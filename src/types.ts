@@ -1,30 +1,4 @@
 import React from "react";
-import { User as FirebaseUser, UserCredential } from "firebase/auth";
-
-export interface User extends FirebaseUser {
-  // Add custom properties if needed
-  role?: "user" | "rider" | "admin";
-}
-
-export interface AuthContextType {
-  user: User | null;
-  loading: boolean;
-  createUser: (email: string, password: string) => Promise<UserCredential>;
-  signInUser: (email: string, password: string) => Promise<UserCredential>;
-  signInWithGoogle: () => Promise<UserCredential>;
-  updateUserProfile: (profileInfo: { displayName?: string | null; photoURL?: string | null }) => Promise<void>;
-  logOut: () => Promise<void>;
-}
-
-export interface UserInfoDB {
-  email: string;
-  name: string;
-  photoURL: string | null;
-  role?: string;
-  isProfileComplete?: boolean;
-  created_at?: string;
-  last_login?: string;
-}
 
 export interface Notification {
   _id: string;
@@ -73,17 +47,6 @@ export interface Parcel {
   assigned_rider_id?: string;
   assigned_rider_name?: string;
   assigned_rider_email?: string;
-}
-
-export interface RegisterFormData {
-  name: string;
-  email: string;
-  password?: string;
-}
-
-export interface LoginFormData {
-  email: string;
-  password?: string;
 }
 
 export interface Gram2CityLogoProps {
