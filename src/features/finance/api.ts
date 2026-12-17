@@ -14,3 +14,16 @@ export const requestCashout = async (parcelId: string) => {
   const res = await axiosSecure.post('/rider/cashout', { parcelId });
   return res.data;
 };
+
+export const requestRiderPayout = async (amount: number, idempotencyKey: string) => {
+  const res = await axiosSecure.post(
+    '/riders/payout',
+    { amount },
+    {
+      headers: {
+        'Idempotency-Key': idempotencyKey,
+      },
+    },
+  );
+  return res.data;
+};
