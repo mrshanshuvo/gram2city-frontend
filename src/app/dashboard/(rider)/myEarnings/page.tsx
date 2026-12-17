@@ -1,10 +1,17 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/features/auth/authStore';
 import { fetchRiderParcels } from '@/features/parcels/api';
-import { fetchRiderCashouts } from '@/features/finance/api';
+import { fetchRiderCashouts, requestRiderPayout } from '@/features/finance/api';
+import {
+  clearPayoutAttempt,
+  getOrCreatePayoutAttempt,
+  loadPayoutAttempt,
+  PayoutAttempt,
+  shouldClearPayoutAttemptOnError,
+} from '@/features/finance/payoutAttempt';
 import { Parcel } from '@/features/parcels/types';
 import { Cashout } from '@/features/finance/types';
 import {
@@ -19,7 +26,6 @@ import {
 import moment from 'moment';
 import SkeletonLoader from '@/components/Shared/SkeletonLoader/SkeletonLoader';
 import { usePageHeader } from '@/hooks/usePageHeader';
-import { axiosSecure } from '@/api/axios';
 import toast from 'react-hot-toast';
 
 const timeFilters = ['today', 'week', 'month', 'all'];
@@ -44,19 +50,37 @@ const MyEarnings = () => {
   const { user } = useAuthStore();
   const [selectedRange, setSelectedRange] = useState('all');
   const queryClient = useQueryClient();
+  const payoutAttemptRef = useRef<PayoutAttempt | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !user?.email) {
+      payoutAttemptRef.current = null;
+      return;
+    }
+    payoutAttemptRef.current = loadPayoutAttempt(window.sessionStorage, user.email);
+  }, [user?.email]);
 
   usePageHeader('Rider Wallet', 'Track your mission earnings and payouts');
 
   const payoutMutation = useMutation({
-    mutationFn: async (amount: number) => {
-      const res = await axiosSecure.post('/riders/payout', { amount });
-      return res.data;
+    mutationFn: async ({ amount, idempotencyKey }: { amount: number; idempotencyKey: string }) => {
+      return requestRiderPayout(amount, idempotencyKey);
     },
     onSuccess: () => {
+      if (typeof window !== 'undefined') {
+        clearPayoutAttempt(window.sessionStorage);
+      }
+      payoutAttemptRef.current = null;
       queryClient.invalidateQueries({ queryKey: ['cashouts', user?.email] });
       toast.success('Payout request submitted!', { icon: '💰' });
     },
     onError: (err: unknown) => {
+      if (shouldClearPayoutAttemptOnError(err)) {
+        if (typeof window !== 'undefined') {
+          clearPayoutAttempt(window.sessionStorage);
+        }
+        payoutAttemptRef.current = null;
+      }
       const error = err as { response?: { data?: { message?: string } } };
       toast.error(error.response?.data?.message || 'Failed to submit request');
     },
@@ -66,10 +90,21 @@ const MyEarnings = () => {
     // In a real app, this might show a modal to confirm the amount
     // For now, we'll request the full pending balance
     const amount = pendingEarning;
-    if (amount < 500) return;
+    if (amount < 500 || !user?.email) return;
 
     if (confirm(`Request payout of ৳${amount.toLocaleString()}?`)) {
-      payoutMutation.mutate(amount);
+      const storage = typeof window !== 'undefined' ? window.sessionStorage : null;
+      const existingRefAttempt =
+        payoutAttemptRef.current?.riderEmail === user.email &&
+        payoutAttemptRef.current?.amount === amount
+          ? payoutAttemptRef.current
+          : null;
+      const attempt = existingRefAttempt ?? getOrCreatePayoutAttempt(storage, user.email, amount);
+      payoutAttemptRef.current = attempt;
+      payoutMutation.mutate({
+        amount: attempt.amount,
+        idempotencyKey: attempt.idempotencyKey,
+      });
     }
   };
 
